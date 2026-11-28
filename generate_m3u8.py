@@ -4,7 +4,7 @@ import requests
 
 CHANNELS_FILE = Path("yt_channels.json")
 OUTPUT_DIR = Path("playlists")
-BASE_URL = f"http://87.121.104.29:1071/{name}/stream.m3u8?token=7eddfe4b18212e2de6994d3167fe69da"
+BASE_URL = "http://87.121.104.29:1071/{name}/stream.m3u8?token=7eddfe4b18212e2de6994d3167fe69da"
 HEADERS = {
     "User-Agent": "Mozilla/5.0"
 }
