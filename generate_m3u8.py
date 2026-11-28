@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from urllib.parse import urljoin
 import requests
 
 CHANNELS_FILE = Path("yt_channels.json")
@@ -9,11 +10,36 @@ HEADERS = {
 }
 
 
-def get_redirect_location(url: str) -> str | None:
-    response = requests.get(url, headers=HEADERS, allow_redirects=False, timeout=15)
-    if response.status_code in (301, 302, 303, 307, 308):
-        return response.headers.get("Location")
-    return None
+def get_redirected_url(url: str) -> str | None:
+    # Önce yönlendirmeyi durdurup Location başlığı var mı kontrol et (kod fark etmeksizin)
+    response = requests.get(
+        url,
+        headers=HEADERS,
+        allow_redirects=False,
+        stream=True,
+        timeout=15,
+    )
+    try:
+        location = response.headers.get("Location")
+        if location:
+            return urljoin(url, location)
+    finally:
+        response.close()
+
+    # Location başlığı yoksa yönlendirmeleri takip ederek son URL'yi al
+    followed = requests.get(
+        url,
+        headers=HEADERS,
+        allow_redirects=True,
+        stream=True,
+        timeout=15,
+    )
+    try:
+        if followed.url and followed.url != url:
+            return followed.url
+        return None
+    finally:
+        followed.close()
 
 
 def build_playlist(m3u8_url: str) -> str:
@@ -37,12 +63,12 @@ def main() -> None:
         base_url = f"http://87.121.104.29:1071/{name}/stream.m3u8?token=7eddfe4b18212e2de6994d3167fe69da"
 
         try:
-            redirected_url = get_redirect_location(base_url)
-            if not redirected_url:
-                print(f"[UYARI] {name}: Location başlığı dönmedi.")
+            m3u8_url = get_redirected_url(base_url)
+            if not m3u8_url:
+                print(f"[UYARI] {name}: Yönlenen URL bulunamadı.")
                 continue
 
-            playlist_content = build_playlist(redirected_url)
+            playlist_content = build_playlist(m3u8_url)
             out_file = OUTPUT_DIR / f"{name}.m3u8"
             out_file.write_text(playlist_content, encoding="utf-8")
             print(f"[OK] {name} -> {out_file}")
