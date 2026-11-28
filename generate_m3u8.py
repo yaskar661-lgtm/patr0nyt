@@ -4,7 +4,6 @@ import requests
 
 CHANNELS_FILE = Path("yt_channels.json")
 OUTPUT_DIR = Path("playlists")
-BASE_URL = "http://87.121.104.29:1071/{name}/stream.m3u8?token=7eddfe4b18212e2de6994d3167fe69da"
 HEADERS = {
     "User-Agent": "Mozilla/5.0"
 }
@@ -35,10 +34,10 @@ def main() -> None:
 
     for entry in channels:
         name = entry["name"] if isinstance(entry, dict) else str(entry)
-        target_url = BASE_URL.format(name=name)
+        base_url = f"http://87.121.104.29:1071/{name}/stream.m3u8?token=7eddfe4b18212e2de6994d3167fe69da"
 
         try:
-            redirected_url = get_redirect_location(target_url)
+            redirected_url = get_redirect_location(base_url)
             if not redirected_url:
                 print(f"[UYARI] {name}: Location başlığı dönmedi.")
                 continue
