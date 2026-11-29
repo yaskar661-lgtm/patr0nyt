@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 import re
-from urllib.parse import quote, unquote
+from urllib.parse import parse_qs, quote, unquote, urlparse
 import requests
 import urllib3
 from urllib3.exceptions import InsecureRequestWarning
@@ -11,6 +11,8 @@ urllib3.disable_warnings(InsecureRequestWarning)
 CHANNELS_FILE = Path("yt_channels.json")
 OUTPUT_DIR = Path("playlists")
 PROXY_BASE = "https://palxlendimgaliba1010.mywire.org/proxy.php?url="
+TOKEN_SOURCE_TARGET = "https://link.testworkery0.workers.dev/patron.m3u"
+TOKEN_SOURCE_URL = f"{PROXY_BASE}{quote(TOKEN_SOURCE_TARGET, safe='')}"
 
 HEADERS = {
     "User-Agent": (
@@ -22,8 +24,31 @@ HEADERS = {
     "Accept-Language": "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7",
 }
 
+ASKINEVAYT_TOKEN_URL_PATTERN = re.compile(
+    r"http://87\.121\.104\.29:1071/askinevayt/stream\.m3u8\?token=[^\s\"'<>\\&]+"
+)
 SEG_TS_PATTERN = re.compile(r"https://[^\s\"'<>\\]+?seg\.ts")
 SQ_TAIL_PATTERN = re.compile(r"/sq/.*$")
+
+
+def fetch_latest_token() -> str | None:
+    response = requests.get(TOKEN_SOURCE_URL, headers=HEADERS, timeout=20, verify=False)
+    try:
+        content = unquote(response.text or "")
+        match = ASKINEVAYT_TOKEN_URL_PATTERN.search(content)
+        if not match:
+            return None
+
+        matched_url = match.group(0)
+        parsed = urlparse(matched_url)
+        token_values = parse_qs(parsed.query).get("token")
+        if token_values and token_values[0]:
+            return token_values[0]
+
+        fallback_match = re.search(r"[?&]token=([^&\s\"'<>]+)", matched_url)
+        return fallback_match.group(1) if fallback_match else None
+    finally:
+        response.close()
 
 
 def extract_param(pattern_name: str, text: str) -> str | None:
@@ -86,12 +111,18 @@ def main() -> None:
     if not CHANNELS_FILE.exists():
         raise FileNotFoundError(f"{CHANNELS_FILE} bulunamadı.")
 
+    token = fetch_latest_token()
+    if not token:
+        raise RuntimeError("Güncel token patron.m3u içeriğinde bulunamadı.")
+
+    print(f"[INFO] Güncel token alındı: {token}")
+
     channels = json.loads(CHANNELS_FILE.read_text(encoding="utf-8"))
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
     for entry in channels:
         name = entry["name"] if isinstance(entry, dict) else str(entry)
-        base_url = f"http://87.121.104.29:1071/{name}/stream.m3u8?token=da671f9866ac6d2d065230230ead793d"
+        base_url = f"http://87.121.104.29:1071/{name}/stream.m3u8?token={token}"
 
         try:
             m3u8_url, raw_content = fetch_via_proxy(base_url)
