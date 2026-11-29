@@ -6,12 +6,17 @@ import requests
 CHANNELS_FILE = Path("yt_channels.json")
 OUTPUT_DIR = Path("playlists")
 HEADERS = {
-    "User-Agent": "Mozilla/5.0"
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) "
+        "Chrome/131.0.0.0 Safari/537.36"
+    ),
+    "Accept": "*/*",
+    "Accept-Language": "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7",
 }
 
 
 def get_redirected_url(url: str) -> str | None:
-    # Önce yönlendirmeyi durdurup Location başlığı var mı kontrol et (kod fark etmeksizin)
     response = requests.get(
         url,
         headers=HEADERS,
@@ -26,7 +31,6 @@ def get_redirected_url(url: str) -> str | None:
     finally:
         response.close()
 
-    # Location başlığı yoksa yönlendirmeleri takip ederek son URL'yi al
     followed = requests.get(
         url,
         headers=HEADERS,
