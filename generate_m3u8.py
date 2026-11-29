@@ -91,7 +91,7 @@ def main() -> None:
 
     for entry in channels:
         name = entry["name"] if isinstance(entry, dict) else str(entry)
-        base_url = f"http://87.121.104.29:1071/{name}/stream.m3u8?token=7eddfe4b18212e2de6994d3167fe69da"
+        base_url = f"http://87.121.104.29:1071/{name}/stream.m3u8?token=da671f9866ac6d2d065230230ead793d"
 
         try:
             m3u8_url, raw_content = fetch_via_proxy(base_url)
