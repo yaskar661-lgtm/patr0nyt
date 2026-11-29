@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import re
 from urllib.parse import urljoin
 import requests
 
@@ -15,19 +16,59 @@ HEADERS = {
     "Accept-Language": "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7",
 }
 
+SEG_TS_PATTERN = re.compile(r"https://[^\s\"'<>]+?seg\.ts")
+SQ_TAIL_PATTERN = re.compile(r"/sq/.*$")
 
-def get_redirected_url(url: str) -> str | None:
+
+def extract_param(pattern_name: str, text: str) -> str | None:
+    match = re.search(rf"/{re.escape(pattern_name)}/([^/]+)", text)
+    return match.group(1) if match else None
+
+
+def build_googlevideo_m3u8_from_content(content: str) -> str | None:
+    seg_match = SEG_TS_PATTERN.search(content)
+    if not seg_match:
+        return None
+
+    seg_url = seg_match.group(0)
+    final_m3u8_url = SQ_TAIL_PATTERN.sub("", seg_url)
+
+    expire = extract_param("expire", final_m3u8_url)
+    ei = extract_param("ei", final_m3u8_url)
+    ip = extract_param("ip", final_m3u8_url)
+    id_val = extract_param("id", final_m3u8_url)
+    itag = extract_param("itag", final_m3u8_url)
+    source = extract_param("source", final_m3u8_url)
+
+    new_line_match = re.search(r"(/requiressl/.*?)(?=/playlist\.m3u8|$)", final_m3u8_url)
+    new_line = new_line_match.group(1) if new_line_match else ""
+
+    if not all([expire, ei, ip, id_val, itag, source]):
+        return None
+
+    return (
+        f"https://manifest.googlevideo.com/api/manifest/hls_playlist/"
+        f"expire/{expire}/ei/{ei}/ip/{ip}/id/{id_val}/itag/{itag}/source/{source}{new_line}"
+    )
+
+
+def resolve_m3u8_url(url: str) -> str | None:
     response = requests.get(
         url,
         headers=HEADERS,
         allow_redirects=False,
-        stream=True,
         timeout=15,
     )
     try:
         location = response.headers.get("Location")
         if location:
             return urljoin(url, location)
+
+        content = response.text or ""
+        if content:
+            from_body = build_googlevideo_m3u8_from_content(content)
+            if from_body:
+                return from_body
     finally:
         response.close()
 
@@ -35,12 +76,15 @@ def get_redirected_url(url: str) -> str | None:
         url,
         headers=HEADERS,
         allow_redirects=True,
-        stream=True,
         timeout=15,
     )
     try:
         if followed.url and followed.url != url:
             return followed.url
+
+        body = followed.text or ""
+        if body:
+            return build_googlevideo_m3u8_from_content(body)
         return None
     finally:
         followed.close()
@@ -67,9 +111,9 @@ def main() -> None:
         base_url = f"http://87.121.104.29:1071/{name}/stream.m3u8?token=7eddfe4b18212e2de6994d3167fe69da"
 
         try:
-            m3u8_url = get_redirected_url(base_url)
+            m3u8_url = resolve_m3u8_url(base_url)
             if not m3u8_url:
-                print(f"[UYARI] {name}: Yönlenen URL bulunamadı.")
+                print(f"[UYARI] {name}: Yönlenen URL veya uygun seg.ts linki bulunamadı.")
                 continue
 
             playlist_content = build_playlist(m3u8_url)
