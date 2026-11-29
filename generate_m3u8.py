@@ -1,11 +1,13 @@
 import json
 from pathlib import Path
 import re
-from urllib.parse import urljoin
+from urllib.parse import quote, unquote
 import requests
 
 CHANNELS_FILE = Path("yt_channels.json")
 OUTPUT_DIR = Path("playlists")
+PROXY_BASE = "https://palxlendimgaliba1010.mywire.org/proxy.php?url="
+
 HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -16,7 +18,7 @@ HEADERS = {
     "Accept-Language": "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7",
 }
 
-SEG_TS_PATTERN = re.compile(r"https://[^\s\"'<>]+?seg\.ts")
+SEG_TS_PATTERN = re.compile(r"https://[^\s\"'<>\\]+?seg\.ts")
 SQ_TAIL_PATTERN = re.compile(r"/sq/.*$")
 
 
@@ -25,8 +27,11 @@ def extract_param(pattern_name: str, text: str) -> str | None:
     return match.group(1) if match else None
 
 
-def build_googlevideo_m3u8_from_content(content: str) -> str | None:
-    seg_match = SEG_TS_PATTERN.search(content)
+def build_googlevideo_m3u8_from_content(raw_content: str) -> str | None:
+    # İçerik URL-encoded gelirse önce unquote ile çöz, escaped slash varsa sadeleştir
+    decoded = unquote(raw_content).replace("\\/", "/")
+
+    seg_match = SEG_TS_PATTERN.search(decoded)
     if not seg_match:
         return None
 
@@ -52,47 +57,17 @@ def build_googlevideo_m3u8_from_content(content: str) -> str | None:
     )
 
 
-def resolve_m3u8_url(url: str) -> tuple[str | None, str]:
-    last_content = ""
-
-    response = requests.get(
-        url,
-        headers=HEADERS,
-        allow_redirects=False,
-        timeout=15,
-    )
+def fetch_via_proxy(base_url: str) -> tuple[str | None, str]:
+    proxy_url = f"{PROXY_BASE}{quote(base_url, safe='')}"
+    response = requests.get(proxy_url, headers=HEADERS, timeout=20)
     try:
-        location = response.headers.get("Location")
-        if location:
-            return urljoin(url, location), last_content
-
-        content = response.text or ""
-        if content:
-            last_content = content
-            from_body = build_googlevideo_m3u8_from_content(content)
-            if from_body:
-                return from_body, last_content
+        raw_content = response.text or ""
+        if not raw_content:
+            return None, ""
+        m3u8_url = build_googlevideo_m3u8_from_content(raw_content)
+        return m3u8_url, raw_content
     finally:
         response.close()
-
-    followed = requests.get(
-        url,
-        headers=HEADERS,
-        allow_redirects=True,
-        timeout=15,
-    )
-    try:
-        if followed.url and followed.url != url:
-            return followed.url, last_content
-
-        body = followed.text or ""
-        if body:
-            last_content = body
-            return build_googlevideo_m3u8_from_content(body), last_content
-
-        return None, last_content
-    finally:
-        followed.close()
 
 
 def build_playlist(m3u8_url: str) -> str:
@@ -116,9 +91,9 @@ def main() -> None:
         base_url = f"http://87.121.104.29:1071/{name}/stream.m3u8?token=7eddfe4b18212e2de6994d3167fe69da"
 
         try:
-            m3u8_url, raw_content = resolve_m3u8_url(base_url)
+            m3u8_url, raw_content = fetch_via_proxy(base_url)
             if not m3u8_url:
-                print(f"[UYARI] {name}: URL veya seg.ts bulunamadı. Tam content:\n{raw_content}")
+                print(f"[UYARI] {name}: m3u8 oluşturulamadı. Tam content:\n{raw_content}")
                 continue
 
             playlist_content = build_playlist(m3u8_url)
