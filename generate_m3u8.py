@@ -52,7 +52,9 @@ def build_googlevideo_m3u8_from_content(content: str) -> str | None:
     )
 
 
-def resolve_m3u8_url(url: str) -> str | None:
+def resolve_m3u8_url(url: str) -> tuple[str | None, str]:
+    last_content = ""
+
     response = requests.get(
         url,
         headers=HEADERS,
@@ -62,13 +64,14 @@ def resolve_m3u8_url(url: str) -> str | None:
     try:
         location = response.headers.get("Location")
         if location:
-            return urljoin(url, location)
+            return urljoin(url, location), last_content
 
         content = response.text or ""
         if content:
+            last_content = content
             from_body = build_googlevideo_m3u8_from_content(content)
             if from_body:
-                return from_body
+                return from_body, last_content
     finally:
         response.close()
 
@@ -80,12 +83,14 @@ def resolve_m3u8_url(url: str) -> str | None:
     )
     try:
         if followed.url and followed.url != url:
-            return followed.url
+            return followed.url, last_content
 
         body = followed.text or ""
         if body:
-            return build_googlevideo_m3u8_from_content(body)
-        return None
+            last_content = body
+            return build_googlevideo_m3u8_from_content(body), last_content
+
+        return None, last_content
     finally:
         followed.close()
 
@@ -111,9 +116,9 @@ def main() -> None:
         base_url = f"http://87.121.104.29:1071/{name}/stream.m3u8?token=7eddfe4b18212e2de6994d3167fe69da"
 
         try:
-            m3u8_url = resolve_m3u8_url(base_url)
+            m3u8_url, raw_content = resolve_m3u8_url(base_url)
             if not m3u8_url:
-                print(f"[UYARI] {name}: Yönlenen URL veya uygun seg.ts linki bulunamadı.")
+                print(f"[UYARI] {name}: URL veya seg.ts bulunamadı. Tam content:\n{raw_content}")
                 continue
 
             playlist_content = build_playlist(m3u8_url)
