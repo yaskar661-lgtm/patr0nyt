@@ -3,6 +3,10 @@ from pathlib import Path
 import re
 from urllib.parse import quote, unquote
 import requests
+import urllib3
+from urllib3.exceptions import InsecureRequestWarning
+
+urllib3.disable_warnings(InsecureRequestWarning)
 
 CHANNELS_FILE = Path("yt_channels.json")
 OUTPUT_DIR = Path("playlists")
@@ -28,7 +32,6 @@ def extract_param(pattern_name: str, text: str) -> str | None:
 
 
 def build_googlevideo_m3u8_from_content(raw_content: str) -> str | None:
-    # İçerik URL-encoded gelirse önce unquote ile çöz, escaped slash varsa sadeleştir
     decoded = unquote(raw_content).replace("\\/", "/")
 
     seg_match = SEG_TS_PATTERN.search(decoded)
@@ -59,7 +62,7 @@ def build_googlevideo_m3u8_from_content(raw_content: str) -> str | None:
 
 def fetch_via_proxy(base_url: str) -> tuple[str | None, str]:
     proxy_url = f"{PROXY_BASE}{quote(base_url, safe='')}"
-    response = requests.get(proxy_url, headers=HEADERS, timeout=20)
+    response = requests.get(proxy_url, headers=HEADERS, timeout=20, verify=False)
     try:
         raw_content = response.text or ""
         if not raw_content:
